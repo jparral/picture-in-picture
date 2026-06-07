@@ -3,6 +3,9 @@
   "description": "Watch any video using Picture-in-Picture on any website.",
   "version": "1.15",
   "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
     "128": "assets/icon128.png"
   },
   "background": {
@@ -10,8 +13,10 @@
   },
   "action": {
     "default_icon": {
-      "19": "assets/icon19.png",
-      "38": "assets/icon38.png"
+      "16": "assets/icon16.png",
+      "32": "assets/icon32.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
     }
   },
   "commands": {
@@ -25,11 +30,12 @@
     }
   },
   "permissions": [
+    "activeTab",
     "contextMenus",
     "scripting",
     "storage"
   ],
-  "host_permissions": [
+  "optional_host_permissions": [
     "<all_urls>"
   ],
   "manifest_version": 3

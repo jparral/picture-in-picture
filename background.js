@@ -12,53 +12,118 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-chrome.action.onClicked.addListener((tab) => {
-  chrome.scripting.executeScript({
-    target: { tabId: tab.id, allFrames: true },
-    files: ["script.js"],
-  });
+const AUTO_PIP_MENU_ID = "autoPip";
+const AUTO_PIP_SCRIPT_ID = "autoPip";
+const AUTO_PIP_PERMISSION = { origins: ["<all_urls>"] };
+const AUTO_PIP_DEFAULT = false;
+
+chrome.action.onClicked.addListener(async (tab) => {
+  if (!tab?.id) {
+    return;
+  }
+
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      files: ["contentScriptUtils.js", "script.js"],
+    });
+  } catch (error) {
+    console.warn("Picture-in-Picture is not available on this page:", error);
+  }
 });
 
-chrome.runtime.onInstalled.addListener(async () => {
-  const { autoPip } = await chrome.storage.local.get({ autoPip: true });
+chrome.runtime.onInstalled.addListener(initialize);
+chrome.runtime.onStartup.addListener(initialize);
+
+chrome.contextMenus.onClicked.addListener(async (info) => {
+  if (info.menuItemId !== AUTO_PIP_MENU_ID) {
+    return;
+  }
+
+  await setAutoPip(Boolean(info.checked));
+});
+
+async function initialize() {
+  const settings = await chrome.storage.local.get({ autoPip: AUTO_PIP_DEFAULT });
+  const hasAutoPipPermission = await chrome.permissions.contains(AUTO_PIP_PERMISSION);
+  const autoPip = settings.autoPip && hasAutoPipPermission;
+
+  if (settings.autoPip !== autoPip) {
+    await chrome.storage.local.set({ autoPip });
+  }
+
+  await chrome.action.setBadgeBackgroundColor({ color: "#4285F4" });
+  if (chrome.action.setBadgeTextColor) {
+    await chrome.action.setBadgeTextColor({ color: "#fff" });
+  }
+  await recreateContextMenu(autoPip);
+  await updateContentScripts(autoPip);
+}
+
+async function recreateContextMenu(autoPip) {
+  await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({
-    id: "autoPip",
+    id: AUTO_PIP_MENU_ID,
     contexts: ["action"],
-    title: "Automatic picture-in-picture (BETA)",
+    title: "Automatic picture-in-picture",
     type: "checkbox",
     checked: autoPip,
   });
-  updateContentScripts(autoPip);
-});
+}
 
-chrome.runtime.onStartup.addListener(async () => {
-  const { autoPip } = await chrome.storage.local.get({ autoPip: true });
-  chrome.action.setBadgeBackgroundColor({ color: "#4285F4" });
-  chrome.action.setBadgeTextColor({ color: "#fff" });
-  updateContentScripts(autoPip);
-});
+async function setAutoPip(autoPip) {
+  const enabled = autoPip && await ensureAutoPipPermission();
 
-chrome.contextMenus.onClicked.addListener(({ checked: autoPip }) => {
-  chrome.storage.local.set({ autoPip });
-  updateContentScripts(autoPip);
-});
+  if (!enabled) {
+    await chrome.permissions.remove(AUTO_PIP_PERMISSION);
+  }
+
+  await chrome.storage.local.set({ autoPip: enabled });
+  await recreateContextMenu(enabled);
+  await updateContentScripts(enabled);
+}
+
+async function ensureAutoPipPermission() {
+  if (await chrome.permissions.contains(AUTO_PIP_PERMISSION)) {
+    return true;
+  }
+
+  try {
+    return await chrome.permissions.request(AUTO_PIP_PERMISSION);
+  } catch (error) {
+    console.warn("Automatic Picture-in-Picture permission request failed:", error);
+    return false;
+  }
+}
 
 async function updateContentScripts(autoPip) {
-  chrome.action.setTitle({title: `Automatic picture-in-picture (${autoPip ? "on" : "off"})`});
-  chrome.action.setBadgeText({ text: autoPip ? "★" : "" });
+  await chrome.action.setTitle({
+    title: `Automatic picture-in-picture (${autoPip ? "on" : "off"})`,
+  });
+  await chrome.action.setBadgeText({ text: autoPip ? "AUTO" : "" });
+
   try {
-    await chrome.scripting.unregisterContentScripts({ ids: ["autoPip"] });
-  } catch (e) {
-    // Ignore error if script is not registered.
+    await chrome.scripting.unregisterContentScripts({ ids: [AUTO_PIP_SCRIPT_ID] });
+  } catch (error) {
+    // Ignore the expected error when no dynamic script is registered yet.
   }
+
   if (!autoPip) {
     return;
   }
-  chrome.scripting.registerContentScripts([{
-    id: "autoPip",
-    js: ["autoPip.js"],
-    matches: ["<all_urls>"],
-    runAt: "document_start",
-    allFrames: true
-  }])
+
+  try {
+    await chrome.scripting.registerContentScripts([{
+      id: AUTO_PIP_SCRIPT_ID,
+      js: ["contentScriptUtils.js", "autoPip.js"],
+      matches: ["<all_urls>"],
+      runAt: "document_start",
+      allFrames: true,
+    }]);
+  } catch (error) {
+    console.warn("Automatic Picture-in-Picture content script registration failed:", error);
+    await chrome.storage.local.set({ autoPip: false });
+    await recreateContextMenu(false);
+    await chrome.action.setBadgeText({ text: "" });
+  }
 }
