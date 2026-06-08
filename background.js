@@ -22,15 +22,32 @@ chrome.action.onClicked.addListener(async (tab) => {
     return;
   }
 
+  const hasAllFramesPermission = await requestAllFramesPermissionFromUserGesture();
+  const handled = await togglePictureInPicture(tab.id, hasAllFramesPermission);
+
+  if (!handled && !hasAllFramesPermission) {
+    console.warn("Picture-in-Picture needs optional host access for videos inside third-party frames.");
+  }
+});
+
+async function togglePictureInPicture(tabId, allFrames) {
   try {
-    await chrome.scripting.executeScript({
-      target: { tabId: tab.id, allFrames: true },
-      files: ["contentScriptUtils.js", "script.js"],
+    const results = await executePictureInPictureScript(tabId, allFrames);
+    return results.some(({ result }) => {
+      return result?.status === "entered" || result?.status === "exited";
     });
   } catch (error) {
     console.warn("Picture-in-Picture is not available on this page:", error);
+    return false;
   }
-});
+}
+
+function executePictureInPictureScript(tabId, allFrames) {
+  return chrome.scripting.executeScript({
+    target: { tabId, allFrames },
+    files: ["contentScriptUtils.js", "script.js"],
+  });
+}
 
 chrome.runtime.onInstalled.addListener(initialize);
 chrome.runtime.onStartup.addListener(initialize);
@@ -88,10 +105,14 @@ async function ensureAutoPipPermission() {
     return true;
   }
 
+  return requestAllFramesPermissionFromUserGesture();
+}
+
+async function requestAllFramesPermissionFromUserGesture() {
   try {
     return await chrome.permissions.request(AUTO_PIP_PERMISSION);
   } catch (error) {
-    console.warn("Automatic Picture-in-Picture permission request failed:", error);
+    console.warn("Picture-in-Picture permission request failed:", error);
     return false;
   }
 }

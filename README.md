@@ -9,12 +9,13 @@ Programmer: @jparral https://feolandia.com.ar/
 - Click the extension action or press `Alt+P` to toggle Picture-in-Picture for the largest playable video on the active tab.
 - Optional automatic Picture-in-Picture mode can be enabled from the extension action context menu.
 - Automatic mode is off by default and requests broad host access only when the user enables it.
+- Third-party embedded players may request optional host access on first use so the extension can reach the video inside the iframe.
 
 ## Chrome Web Store Readiness
 
 - Uses Manifest V3.
 - Uses `activeTab` for the manual action instead of mandatory broad host permissions.
-- Declares `<all_urls>` as an optional host permission for automatic mode only.
+- Declares `<all_urls>` as an optional host permission for automatic mode and third-party embedded players.
 - Does not collect, transmit, sell, or share user data.
 - Does not load or execute remotely hosted code.
 
@@ -28,7 +29,7 @@ Programmer: @jparral https://feolandia.com.ar/
 
 ## Packaging
 
-Create a ZIP file with `manifest.json` at the package root and include the scripts, `assets/`, `README.md`, `LICENSE`, and `CHROME_WEB_STORE.md`.
+Create a ZIP file with `manifest.json` at the package root and include the scripts, `assets/`, `README.md`, and `LICENSE`.
 
 ## License
 

@@ -20,8 +20,10 @@ async function requestPictureInPicture(video) {
       video.removeAttribute("__pip__");
     }, { once: true });
     new ResizeObserver(maybeUpdatePictureInPictureVideo).observe(video);
+    return true;
   } catch (error) {
     console.error("Failed to enter Picture-in-Picture mode:", error);
+    return false;
   }
 }
 
@@ -42,7 +44,7 @@ function maybeUpdatePictureInPictureVideo(entries, observer) {
 (async () => {
   const video = universalPipUtils.findLargestPlayingVideo();
   if (!video) {
-    return;
+    return { status: "no-video" };
   }
 
   if (video.hasAttribute("__pip__")) {
@@ -50,8 +52,9 @@ function maybeUpdatePictureInPictureVideo(entries, observer) {
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture();
     }
-    return;
+    return { status: "exited" };
   }
 
-  await requestPictureInPicture(video);
+  const didEnter = await requestPictureInPicture(video);
+  return { status: didEnter ? "entered" : "failed" };
 })();
